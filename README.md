@@ -6,6 +6,15 @@ Ví dụ TypeScript dành cho nhóm tích hợp một ứng dụng web vào màn
 - [Hợp đồng API và WebView](docs/api.md)
 - [Cấu hình HTTPS và xử lý sự cố](docs/operations.md)
 
+## Sử dụng Project X
+
+- **Tổng quan** hiển thị người dùng, phòng ban, tiến độ và tối đa năm công việc gần đây. Chạm vào thẻ nhân viên để xem hồ sơ.
+- **Công việc** cho phép tạo, lọc, xem, sửa, hoàn thành, mở lại và xóa có xác nhận. Dữ liệu HTTPS gắn với UUID Rita ID qua snapshot riêng của X. Không nhập thông tin thật khi thấy nhãn **Dữ liệu mẫu**.
+- **Hồ sơ** hiển thị thông tin chỉ đọc từ lần đăng nhập gần nhất, email đã che và avatar chữ cái.
+- **Tài khoản** cho phép kiểm tra API, làm mới phiên hoặc đăng xuất khỏi X. Nút Quay lại trong trang chi tiết quay về trang trước của X. Thanh trên của Rita ID và Back Android rời WebView.
+
+Trước lần chạy HTTPS đầu tiên sau nâng cấp, dừng X và sao lưu tệp SQLite theo [hướng dẫn vận hành](docs/operations.md).
+
 ## Đăng nhập thật trên máy development
 
 Xem [hướng dẫn HTTPS cho Windows](docs/operations.md) để dùng [Caddyfile mẫu](Caddyfile.example) và [cấu hình X](.env.https.example). A và X chạy HTTP trên máy dev. B truy cập hai hostname HTTPS và mở D với hồ sơ đã xác thực. Kiểm tra kết nối trước khi chuyển URL trên Portal.
@@ -57,7 +66,7 @@ Mở `Health Check` trên máy chạy X. Nếu muốn kiểm tra đường truy�
 2. Tại **Ứng dụng OAuth**, tạo hoặc liên kết client confidential hỗ trợ `authorization_code` và đủ quyền `openid profile email`. Thêm Redirect URI chính xác theo bảng dưới. Giữ callback cũ nếu client còn dùng cho đăng nhập trình duyệt.
 3. Trong **Tổng quan → Đăng nhập WebView**, điền URL khởi tạo, chọn đúng ứng dụng OAuth, kiểm tra danh sách callback rồi lưu. C gửi định danh OAuth công khai `client_id`. Portal lưu UUID nội bộ `webViewOAuthClientId`. Hai giá trị có vai trò riêng.
 4. Đăng nhập B bằng tài khoản nhân viên active, mở Ứng dụng, chọn project và xác nhận khi được hỏi. A phải cho phép HTTP bằng `NODE_ENV=development` và B phải hỗ trợ chế độ thử nghiệm LAN.
-5. B mới mở D với nhãn **Dữ liệu mẫu** qua HTTP. Các thao tác API riêng, làm mới và đăng xuất chỉ tác động đến phiên giả trong RAM. Không exchange hay ghi SQLite. B cũ và Android chưa cập nhật native patch vẫn nhận trang callback thử nghiệm. HTTPS dùng danh tính thật.
+5. B mới mở D với nhãn **Dữ liệu mẫu** qua HTTP. Các thao tác API riêng, làm mới và đăng xuất chỉ tác động đến phiên giả trong RAM. Không exchange hay ghi SQLite. B cũ và Android chưa cập nhật native patch nhận trang hướng dẫn tĩnh. Công việc mẫu trên bản hỗ trợ HTTP chỉ tồn tại trong bộ nhớ trang. HTTPS dùng danh tính thật.
 
 | Mục đích | HTTP LAN development | HTTPS |
 | --- | --- | --- |

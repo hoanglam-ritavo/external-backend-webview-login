@@ -9,7 +9,9 @@ import { RevocationUnconfirmed, type Exchange } from "./services/oauth.js";
 import { landing } from "./controllers/landing.js";
 import { sessionRoutes } from "./routes/session.js";
 
+import type { Tasks } from "./repositories/tasks.js";
 interface Services {
+  tasks: Tasks;
   exchange: Exchange;
   employees: Pick<Employees, "findById" | "sync">;
   appPage: RequestHandler;
@@ -53,7 +55,13 @@ export function createApp(
         (origin.port || host !== origin.host + (config.secure ? ":443" : ":80"))) ||
       req.protocol + ":" !== origin.protocol ||
       req.get("Authorization") !== undefined ||
-      !(req.method === "GET" || (req.method === "POST" && req.path.startsWith(prefix + apiPrefix)))
+      !(
+        req.method === "GET" ||
+        (req.method === "POST" && req.path.startsWith(prefix + apiPrefix)) ||
+        (config.secure &&
+          ["PATCH", "DELETE"].includes(req.method) &&
+          /^\/sso\/mobile\/api\/tasks\/[^/]+$/.test(req.path))
+      )
     ) {
       res.sendStatus(404);
       return;
@@ -147,7 +155,14 @@ export function createApp(
     );
     app.use(
       prefix,
-      sessionRoutes(sessions, services?.employees ?? null, config.origin, now, ui.appPage),
+      sessionRoutes(
+        sessions,
+        services?.employees ?? null,
+        config.origin,
+        now,
+        ui.appPage,
+        services?.tasks,
+      ),
     );
   }
   app.use((_req, res) => {

@@ -4,6 +4,7 @@ import request, { type Response } from "supertest";
 import { createHash } from "node:crypto";
 import { createApp } from "../../backend/src/app.js";
 import { initializeSchema } from "../../backend/src/database/schema.js";
+import { Tasks } from "../../backend/src/repositories/tasks.js";
 import { Employees } from "../../backend/src/repositories/employees.js";
 import { config, user, other, rita, initial, scope } from "../fixtures/rita.js";
 import { readConfig } from "../../backend/src/config/index.js";
@@ -47,6 +48,7 @@ function fixture() {
     {
       exchange: provider.exchange,
       employees,
+      tasks: new Tasks(db, now),
       assets: (_req, res) => {
         res.end();
       },
@@ -85,6 +87,7 @@ function fixture() {
   }
   return {
     db,
+    app,
     call,
     start,
     callback,
@@ -144,6 +147,77 @@ it("completes B → C → A → C → D, refresh and logout with no provider cre
   await api("me", rotated).expect(200);
   await api("logout", rotated, csrf).expect(200);
   await api("session", rotated).expect(401);
+});
+it("protects personal task writes and isolates data across accounts and sessions", async () => {
+  const f = fixture();
+  f.provider.state.user.position = { text: "  Logistics  ", ids_path: "1/2" };
+  const a = await f.login();
+  expect((await a.api("me")).body.department).toBe("Logistics");
+  function write(
+    auth: typeof a,
+    method: "post" | "patch" | "delete",
+    id = "",
+    csrf = auth.csrf,
+    origin = config.origin,
+  ) {
+    const client = request(f.app);
+    return client[method]("/sso/mobile/api/tasks" + id)
+      .set("Host", "x.test")
+      .set("X-Forwarded-Proto", "https")
+      .set("Cookie", auth.pair)
+      .set("X-WebView-Launch", auth.first.launch)
+      .set("Origin", origin)
+      .set("X-CSRF-Token", csrf);
+  }
+  await write(a, "post", "", "wrong").send({ title: "Test" }).expect(403);
+  await write(a, "post", "", a.csrf, "https://other.test").send({ title: "Test" }).expect(403);
+  await f.call("/api/tasks", a.pair).expect(401);
+  for (const body of [
+    { title: "  " },
+    { title: "a".repeat(151) },
+    { title: "Hi", description: "a".repeat(2001) },
+    { title: "Hi", snapshotId: "user" },
+  ])
+    await write(a, "post").send(body).expect(400);
+  const first = await write(a, "post").send({ title: " First ", description: "Notes" }).expect(201);
+  expect(first.body.title).toBe("First");
+  expect(first.body.snapshotId).toBeUndefined();
+  const path = "/" + first.body.id;
+  f.advance(1000);
+  await write(a, "post").send({ title: "Second" }).expect(201);
+  expect((await a.api("tasks")).body[0].title).toBe("Second");
+  f.advance(1000);
+  await write(a, "patch", path).send({}).expect(400);
+  await write(a, "patch", path).send({ completed: "true" }).expect(400);
+  const done = await write(a, "patch", path).send({ completed: true }).expect(200);
+  expect(done.body).toMatchObject({
+    completed: true,
+    description: "Notes",
+    completedAt: expect.any(String),
+  });
+  await write(a, "patch", path).send({ title: "New", completed: false, description: null }).expect(200);
+  expect((await a.api("tasks" + path)).body).toMatchObject({
+    title: "New",
+    completed: false,
+    completedAt: null,
+    description: null,
+  });
+  f.provider.state.user = other;
+  f.provider.state.claims.sub = other._id;
+  const b = await f.login();
+  await b.api("tasks").expect(200, []);
+  await b.api("tasks" + path).expect(404);
+  await write(b, "patch", path).send({ title: "Wrong owner" }).expect(404);
+  await write(b, "delete", path).send({}).expect(404);
+  f.provider.state.user = user;
+  f.provider.state.claims.sub = user._id;
+  const again = await f.login(a.pair);
+  await a.api("tasks").expect(401);
+  expect((await again.api("tasks")).body[0].title).toBe("New");
+  await write(again, "delete", path).send({}).expect(200);
+  await again.api("tasks" + path).expect(404);
+  f.advance(901000);
+  await write(again, "post").send({ title: "Expired" }).expect(401, { error: "access_expired" });
 });
 it("rejects tampering, expired attempts and repeated callbacks", async () => {
   const f = fixture();
@@ -240,7 +314,9 @@ it("supports LAN simulation only and checks host", async () => {
   const response = await get("/callback?code=" + code + "&state=" + a.message.state)
     .set("Cookie", a.cookie)
     .expect(200);
-  expect(response.text).toContain("Đã nhận callback thử nghiệm");
+  expect(response.text).toContain("Đã kết nối với Project X");
+  expect(response.text).toContain("chưa đăng nhập");
+  expect(response.text).not.toMatch(/\(001\)|<script|src=|Đăng nhập thành công/);
   expect(cookies(response)).not.toContain("wv_access");
   await get("/app").expect(404);
 });
@@ -299,6 +375,7 @@ it("keeps the HTTP demo isolated, bound to one launch and compatible with receip
   const refreshed = await post("refresh", body.csrf).expect(200);
   pair = cookies(refreshed);
   await read("me").expect(200);
+  await read("tasks").expect(404);
   await post("logout", refreshed.body.csrf).expect(200);
   await read("session").expect(401);
   const next = extract(await start().expect(200));

@@ -37,7 +37,7 @@ export function openSnapshotDatabase(filename: string): DatabaseSync {
   if (!file) closeSync(openSync(filename, "wx", 0o600));
   const db = new DatabaseSync(filename);
   try {
-    db.exec("PRAGMA busy_timeout = 3000");
+    db.exec("PRAGMA busy_timeout = 3000; PRAGMA foreign_keys = ON");
     immediateTransaction(db, () => initializeSchema(db));
     return db;
   } catch (error) {

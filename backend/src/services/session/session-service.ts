@@ -44,13 +44,13 @@ export class WebViewSessions {
   authorize(
     launchId: string,
     pair: CookiePair,
-    action: "read" | "bootstrap" | "refresh" | "logout",
+    action: "read" | "write" | "bootstrap" | "refresh" | "logout",
     csrf?: string,
   ) {
     const session = this.store.get(launchId);
     if (!session || !pair.refresh) return "session_invalid";
     const hash = keyHash(pair.refresh);
-    if (action === "refresh" || action === "logout") {
+    if (action === "write" || action === "refresh" || action === "logout") {
       if (!csrf || !same(session.csrfToken, csrf)) return "invalid_csrf";
       if (action === "refresh" && session.spent.has(hash)) {
         this.store.drop(session);
@@ -62,7 +62,10 @@ export class WebViewSessions {
       (pair.access && keyHash(pair.access) !== session.accessTokenHash)
     )
       return "session_invalid";
-    if (action === "read" && (!pair.access || session.accessExpiresAt <= this.now()))
+    if (
+      (action === "read" || action === "write") &&
+      (!pair.access || session.accessExpiresAt <= this.now())
+    )
       return "access_expired";
     return session;
   }

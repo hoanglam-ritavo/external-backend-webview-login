@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import express, { type RequestHandler } from "express";
 import { createApp } from "./app.js";
 import { listenFailure, readConfig, startup, type Config } from "./config/index.js";
+import { Tasks } from "./repositories/tasks.js";
 import { Employees } from "./repositories/employees.js";
 import { createExchange } from "./services/oauth.js";
 
@@ -100,7 +101,12 @@ async function main() {
   const app = createApp(
     config,
     db
-      ? { ...ui, employees: new Employees(db, Date.now), exchange: createExchange(config, Date.now) }
+      ? {
+          ...ui,
+          employees: new Employees(db, Date.now),
+          tasks: new Tasks(db, Date.now),
+          exchange: createExchange(config, Date.now),
+        }
       : undefined,
     Date.now,
     config.secure ? undefined : ui,

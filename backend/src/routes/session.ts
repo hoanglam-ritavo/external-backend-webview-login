@@ -3,6 +3,8 @@ import type { RequestHandler } from "express";
 import type { SessionStatus, DisplayProfile } from "../../../shared/contracts/session.js";
 import type { Employees } from "../repositories/employees.js";
 type SnapshotProfile = NonNullable<ReturnType<Employees["findById"]>>;
+import type { Tasks } from "../repositories/tasks.js";
+import { taskRoutes } from "./tasks.js";
 import { authorize } from "../services/session/session-guard.js";
 import { sessionCookies } from "../services/session/session-cookie.js";
 import type { WebViewSessions } from "../services/session/session-service.js";
@@ -28,6 +30,7 @@ export function sessionRoutes(
   origin: string,
   now: () => number,
   appPage: RequestHandler,
+  tasks?: Tasks,
 ) {
   const simulation = snapshots === null;
   const cookies = sessionCookies(simulation);
@@ -36,7 +39,7 @@ export function sessionRoutes(
   router.use((req, res, next) => {
     res.set("Referrer-Policy", "no-referrer");
     if (req.originalUrl.includes("?")) return void res.status(400).json({ error: "invalid_request" });
-    if (req.method === "POST" && req.get("Origin") !== origin)
+    if (req.method !== "GET" && req.get("Origin") !== origin)
       return void res.status(403).json({ error: "invalid_origin" });
     next();
   });
@@ -44,6 +47,22 @@ export function sessionRoutes(
     if (simulation && !cookies.readPair(req)?.refresh) return void res.sendStatus(404);
     return appPage(req, res, next);
   });
+  if (snapshots && tasks) {
+    router.use(
+      "/api/tasks",
+      taskRoutes(tasks, (req, res) => {
+        const session = authorize(req, res, sessions, cookies, req.method === "GET" ? "read" : "write");
+        if (!session) return;
+        if (!snapshots.findById(session.snapshotId)?.active) {
+          sessions.revoke(session);
+          cookies.clearPair(res);
+          res.status(401).json({ error: "session_invalid" });
+          return;
+        }
+        return session.snapshotId;
+      }),
+    );
+  }
   router.use(api, express.json({ limit: "1kb" }), (req, res, next) => {
     if (
       req.method === "POST" &&
@@ -85,6 +104,7 @@ export function sessionRoutes(
               name: "Nhân viên mẫu",
               email: "demo@example.invalid",
               employee_id: "DEMO-001",
+              department: "Phát triển sản phẩm",
               active: true,
               lastSyncedAt: new Date(session.createdAt).toISOString(),
             };
@@ -103,6 +123,7 @@ export function sessionRoutes(
         res.json({
           ...displayIdentity(employee),
           employee_id: employee.employee_id,
+          department: employee.department,
           active: true,
           lastSyncedAt: employee.lastSyncedAt,
         } satisfies DisplayProfile);

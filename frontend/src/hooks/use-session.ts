@@ -83,6 +83,14 @@ function controller(update: (state: State) => void) {
   return {
     run,
     close,
+    tasks: api.tasks,
+    onTaskResult(error?: unknown) {
+      if (ended || disposed) return;
+      if (error instanceof SessionError)
+        return end(error.message === "access_expired" ? "expired" : "unauthorized");
+      if (state.phase === "ready" && state.session !== api.status())
+        show({ ...state, session: api.status() });
+    },
     dispose() {
       disposed = true;
       window.clearTimeout(timer);
@@ -103,5 +111,11 @@ export function useSession() {
       session.dispose();
     };
   }, [session]);
-  return { state, run: session.run, logout: session.close };
+  return {
+    state,
+    run: session.run,
+    logout: session.close,
+    tasks: session.tasks,
+    onTaskResult: session.onTaskResult,
+  };
 }

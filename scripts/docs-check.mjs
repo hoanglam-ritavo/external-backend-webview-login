@@ -21,6 +21,8 @@ for (const path of [
   "api/private/example",
   "api/refresh",
   "api/logout",
+  "api/tasks",
+  "api/tasks/:id",
 ])
   assert(api.includes("/sso/mobile/" + path), path);
 console.log("Checked four documents, local links, npm commands and WebView route inventory.");

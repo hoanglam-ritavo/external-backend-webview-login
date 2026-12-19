@@ -4,8 +4,8 @@ import { random } from "../utils/security.js";
 const outcomes = {
   start: ["Đang kết nối với Rita Võ ID…", "Xác nhận yêu cầu trong ứng dụng nếu được hỏi."],
   http: [
-    "Đã nhận callback thử nghiệm. (001)",
-    "State và cookie hợp lệ. HTTP chỉ hỗ trợ mô phỏng. Hãy dùng HTTPS để đăng nhập thật.",
+    "Đã kết nối với Project X",
+    "Project X đã nhận yêu cầu từ Rita Võ ID qua HTTP. Bạn chưa đăng nhập vào tài khoản thật.",
   ],
   rejected: ["Xác thực thất bại", "Hãy quay lại mục Ứng dụng và mở lại dự án."],
   warning: [
@@ -43,8 +43,11 @@ export function landing(
   res.status(kind === "invalid" ? 400 : kind === "busy" ? 503 : 200).type("html").send(`<!doctype html>
  <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>${title}</title><style nonce="${nonce}">
- :root{color-scheme:light dark}body{margin:0;display:grid;place-items:center;min-height:100dvh;background:light-dark(#f4f6f8,#10171d);color:light-dark(#142b39,#ecf6fa);font:16px/1.6 system-ui}
- main{margin:20px;padding:28px;border:1px solid #899baa45;border-radius:22px;background:light-dark(white,#18232e);max-width:25rem}
- b{font-size:13px;letter-spacing:.05em;color:light-dark(#006b63,#60ddbe)}h1{font-size:23px;line-height:1.35;margin:24px 0 8px}p{margin:0;opacity:.78}
- </style></head><body><main><b>PROJECT X &nbsp; / &nbsp; RITA VÕ ID</b><h1>${title}</h1><p>${detail}</p></main>${bridge}</body></html>`);
+ :root{color-scheme:light dark}*{box-sizing:border-box}
+ body{margin:0;display:grid;place-items:center;min-height:100dvh;background:light-dark(#f2f6f6,#0e171c);color:light-dark(#142b39,#ecf6fa);font:16px/1.6 system-ui}
+ h1{margin:24px 0 8px}p{margin:0;opacity:.78}
+ main{margin:18px 0;max-width:25rem;border:1px solid #899baa45;width:calc(100% - 36px);padding:24px;background:light-dark(#fff,#17252d);border-radius:26px;box-shadow:0 16px 40px #052d3510}
+ header{display:flex;align-items:center;gap:10px;font-weight:700}header i{font-style:normal;display:grid;place-items:center;border-radius:12px;background:#92efcd;color:#064438;width:38px;height:38px;font-size:22px}
+ h1{font-size:clamp(21px,6vw,26px);letter-spacing:-.5px;line-height:1.32}aside{margin:24px 0 16px;background:light-dark(#eef7f4,#21353a);padding:16px;border-radius:16px;font-size:14px}aside strong{display:block;margin-bottom:4px;color:light-dark(#086055,#88e8cd)}aside strong+span{display:block;margin-bottom:14px}small{display:block;font-size:13px;opacity:.8}
+ </style></head><body><main><header><i aria-hidden="true">X</i> Project X</header><h1>${title}</h1><p>${detail}</p>${kind === "http" ? `<aside><strong>Xem giao diện mẫu</strong><span>Mở lại bằng phiên bản Rita Võ ID hỗ trợ giao diện HTTP nội bộ.</span><strong>Sử dụng hồ sơ của bạn</strong>Đề nghị quản trị viên cấu hình HTTPS cho Project X.</aside><small>Dùng nút Quay lại để trở về danh sách ứng dụng.</small>` : ""}</main>${bridge}</body></html>`);
 }

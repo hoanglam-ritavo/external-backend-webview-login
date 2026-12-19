@@ -7,6 +7,7 @@ export interface SessionStatus {
 export interface DisplayProfile {
   name: string;
   maskedEmail: string;
+  department: string | null;
   employee_id: string | null;
   active: boolean;
   lastSyncedAt: string;

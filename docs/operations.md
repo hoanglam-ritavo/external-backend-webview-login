@@ -96,7 +96,13 @@ Proxy nhận HTTPS trên cổng 443 và chuyển tiếp đến Express qua HTTP 
 | B chặn chuyển trang | Bản B hỗ trợ redirect, đúng HTTPS cùng origin và /sso/mobile/app không có query hoặc slash cuối |
 | API trả 401 | Mở lại từ B, kiểm tra cookie Secure, launch ID, thời hạn và việc C có restart hay không |
 
+## Nâng cấp dữ liệu Project X
+
+Dừng tiến trình X, sao lưu tệp SQLite tại WEBVIEW_SNAPSHOT_DB_PATH và các tệp đi kèm nếu có trong thư mục riêng được bảo vệ. Bản sao chứa dữ liệu cá nhân. Không đặt bản sao trong thư mục public. Khi khởi động HTTPS, X tạo schema v2 cho tệp trống hoặc nâng cấp đúng schema v1 trong một giao dịch. Dữ liệu cũ được giữ nguyên, phòng ban sẽ cập nhật ở lần đăng nhập tiếp theo. Schema lạ khiến X dừng. Khi cần quay lại v1, dừng X, lưu riêng dữ liệu v2 rồi dùng bản sao v1 cùng phiên bản phần mềm tương ứng. Công việc mới không có trong bản sao v1.
+
 ## Checklist nghiệm thu trên thiết bị
+
+- Kiểm tra bốn tab, nút quay lại nội bộ, bộ lọc và tiến độ. Thay đổi công việc bằng HTTPS, đóng rồi mở lại, kiểm tra hai tài khoản không thấy dữ liệu của nhau. HTTP mẫu khởi tạo lại sau mỗi lần mở. Bản cũ chỉ thấy hướng dẫn.
 
 - Trong môi trường thử nghiệm, kiểm tra HTTP LAN nhận callback mô phỏng, bản B cũ dừng tại callback, bản mới mở phiên mẫu trong RAM, không có snapshot mới.
 - Với HTTPS, kiểm tra màn hình D hiển thị đúng nhân viên, email đã che và trạng thái active. Xác nhận API riêng và thao tác làm mới hoạt động.
