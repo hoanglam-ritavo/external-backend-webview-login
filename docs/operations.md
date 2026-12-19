@@ -6,6 +6,12 @@
 
 Dùng hai tên DNS riêng cùng trỏ tới IPv4 nội bộ của máy chạy A, X và Caddy. B truy cập cả hai qua HTTPS cổng 443. Chỉ các kết nối giữa các tiến trình trên máy này dùng HTTP. Ví dụ dưới đây dành cho một máy trong LAN dev cô lập, không có proxy trung gian hay tiền tố /api.
 
+### Kiểm tra trước khi cấu hình
+
+- Tại X, chạy `npm run https:check:offline`. Bộ kiểm thử đọc .env.https.example và Caddyfile.example, dùng thông tin giả và mô phỏng DNS, TLS, proxy, JWKS, HTML và JS/CSS. Vẫn cần kiểm tra cú pháp bằng Caddy và chạy kiểm tra trực tuyến khi có hạ tầng thật.
+- Tại Rita ID Mobile, chạy lệnh `webview:check` bằng npm để kiểm tra source Android. Nếu kiểm tra báo patch cũ, cài lại dependency theo lockfile và giữ postinstall. Bản đã cài trên điện thoại vẫn cần lần build native riêng để nhận patch HTTP. Bản hỗ trợ chuyển trang HTTPS có thể dùng HTTPS trực tiếp.
+- Kiểm tra trực tuyến báo lỗi DNS khi hai tên không cùng trỏ đến IP mong đợi. Với lỗi TLS, kiểm tra chuỗi chứng chỉ và tên miền. Lỗi 502/503 thường liên quan đến cổng dịch vụ sau proxy. Đối với lỗi 403/404, kiểm tra định tuyến, Host, X-Forwarded-Proto và giới hạn mạng. Tên bước JWKS, Frontend, JS hoặc CSS xác định tài nguyên gặp lỗi.
+
 ### 1. Chuẩn bị trước khi đổi URL
 
 - Thay `id-dev.ritavo.test`, `example-dev.ritavo.test`, `172.16.6.50` và `172.16.6.0/24` bằng tên, IP và dải mạng dev thực. Cả máy tính và điện thoại phải phân giải được hai tên. Sửa hosts trên Windows chỉ có tác dụng trên máy đó.
@@ -89,6 +95,10 @@ Proxy nhận HTTPS trên cổng 443 và chuyển tiếp đến Express qua HTTP 
 | Không xuất hiện trong danh sách | Trạng thái PRODUCTION của project, quyền tài khoản |
 | Mở app hoặc website thay vì WebView | Cột web_view_oauth_client_id đã provision, đã chọn client phù hợp và lưu URL |
 | B báo oauth sau LOADED | Kiểm tra đúng Client ID của project, grant, scope, Redirect URI, consent, phiên B và môi trường A. C chưa nhận callback ở bước này |
+| Trang hướng dẫn tĩnh, HTTP_LEGACY | X chưa nhận X-Rita-WebView-Simulation tại start. Kiểm tra native patch trên bản cài và proxy chuyển tiếp header. Không tự thêm header để ép mở |
+| HTTP_SIMULATION nhưng trắng trang | Kiểm tra tài nguyên JS/CSS, API /simulation, cookie và bản native. Đối chiếu APP_LOADED tại B và lỗi tài nguyên ở X |
+| Consent hỏi lại | HTTP ghi nhớ riêng trên thiết bị theo API, tài khoản, project, client, URL và scope. Đăng xuất hoặc đổi tài khoản sẽ xóa lựa chọn. HTTPS kiểm tra quyền tại A |
+| Thiếu hồ sơ thật | Nhãn Dữ liệu mẫu chỉ xuất hiện trên HTTP. Kiểm tra URL start và callback cùng origin HTTPS, client đã chọn và môi trường A |
 | Callback 400 | Cookie cùng WebView, state, URL không thêm query, thời hạn, lượt đã dùng hoặc bị thay thế |
 | Xác thực thất bại | Cấu hình secret, endpoint token, JWKS, UserInfo, đồng hồ hệ thống, account active. Mở lại từ B để nhận code mới |
 | Chưa xác nhận thu hồi | Kiểm tra kết nối tới revoke. Không lưu token cho lần thử sau |

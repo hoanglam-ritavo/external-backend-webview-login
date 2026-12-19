@@ -74,11 +74,26 @@ it("logs startup only for the listener that owns the port", async () => {
           .get("Set-Cookie")!
           .map((row) => row.split(";")[0])
           .join("; ");
+      expect(message.webViewMode).toBe("http_simulation");
+      const legacy = await get("/sso/mobile/start").set("X-Rita-WebView-Request", "1").expect(200);
+      const old = JSON.parse(JSON.parse(legacy.text.match(/postMessage\((.+)\);/)![1]!));
+      expect(old.webViewMode).toBeUndefined();
+      await get("/sso/mobile/callback?code=" + "b".repeat(32) + "&state=" + old.state)
+        .set("Cookie", cookie(legacy))
+        .expect(200)
+        .expect(/chưa đăng nhập/);
+      await expect.poll(running.stderr).toContain("No simulation signal");
+      await expect.poll(running.stdout).toContain("CALLBACK_RECEIVED HTTP_LEGACY");
       const callback = await get(
         "/sso/mobile/callback?code=" + "a".repeat(32) + "&state=" + message.state,
       )
         .set("Cookie", cookie(start))
         .expect(303);
+      await expect.poll(running.stdout).toContain("CALLBACK_RECEIVED HTTP_SIMULATION");
+      for (const secret of [message.state, old.state, "a".repeat(32), "b".repeat(32), cookie(start)]) {
+        expect(running.stdout() + running.stderr()).not.toContain(secret);
+      }
+      expect(callback.headers.location).toBe("/sso/mobile/app");
       const app = await get("/sso/mobile/app").set("Cookie", cookie(callback)).expect(200);
       expect(app.text).toContain('data-webview-mode="http_simulation"');
       const assets = [...app.text.matchAll(/"(\/sso\/mobile\/ui\/assets\/[A-Za-z0-9_-]+[.](js|css))"/g)];

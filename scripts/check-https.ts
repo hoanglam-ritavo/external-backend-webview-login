@@ -75,21 +75,28 @@ export async function checkHttps(
     if (!ips.length || ips.some((value) => value !== ip))
       throw Error("Check LAN DNS for " + url.hostname);
   }
-  async function read(url: URL) {
+  async function read(url: URL, stage: string) {
     try {
       return await fetchPage(url, ip);
     } catch (error) {
-      const code = (error as NodeJS.ErrnoException)?.code;
-      const detail =
-        code && /^[A-Z0-9_]+$/.test(code)
-          ? code
-          : error instanceof Error && /^HTTP \d{3}$/.test(error.message)
-            ? error.message
-            : "TLS or connection";
-      throw Error(url.hostname + url.pathname + " failed (" + detail + ")", { cause: error });
+      const code = (error as NodeJS.ErrnoException)?.code ?? "";
+      const status = error instanceof Error && /^HTTP \d{3}$/.test(error.message) ? error.message : "";
+      let hint = "Check the proxy listener and LAN connectivity";
+      if (/CERT|TLS|SSL|SELF_SIGNED|UNABLE_TO_VERIFY/.test(code)) {
+        hint = "Check TLS certificate trust, hostname and expiry";
+      } else if (status) {
+        hint =
+          status === "HTTP 502" || status === "HTTP 503"
+            ? "Check proxy upstream and service port"
+            : "Check proxy routes, Host and X-Forwarded-Proto";
+      }
+      const detail = status || (/^[A-Z0-9_]{1,64}$/.test(code) ? code : "connection");
+      throw Error(stage + " " + url.hostname + url.pathname + " failed (" + detail + "). " + hint, {
+        cause: error,
+      });
     }
   }
-  const jwks = await read(new URL("/.well-known/jwks.json", id));
+  const jwks = await read(new URL("/.well-known/jwks.json", id), "JWKS");
   let valid = false;
   try {
     const keys = JSON.parse(jwks.body).keys;
@@ -98,15 +105,19 @@ export async function checkHttps(
     /* Never print the response. */
   }
   if (!valid) throw Error("Check the Rita API origin, proxy path and JWKS");
-  const page = await read(new URL("/sso/mobile/app", app));
-  if (!page.type.startsWith("text/html") || page.body.includes("http_simulation"))
+  const page = await read(new URL("/sso/mobile/app", app), "Frontend");
+  if (
+    !page.type.startsWith("text/html") ||
+    !page.body.includes('id="root"') ||
+    page.body.includes("http_simulation")
+  )
     throw Error("Expected the HTTPS project page");
   for (const extension of ["js", "css"]) {
     const path = [...page.body.matchAll(/(?:src|href)="(\/sso\/mobile\/ui\/assets\/[\w.-]+)"/g)]
       .map((match) => match[1]!)
       .find((file) => file.endsWith("." + extension));
     if (!path) throw Error("Missing built " + extension + " asset. Check the X build and start command");
-    const asset = await read(new URL(path, app));
+    const asset = await read(new URL(path, app), extension.toUpperCase());
     const expected = extension === "js" ? /^(application|text)\/javascript\b/ : /^text\/css\b/;
     if (!asset.body || !expected.test(asset.type))
       throw Error("Check proxy asset routing for " + extension);

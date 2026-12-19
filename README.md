@@ -19,6 +19,8 @@ Trước lần chạy HTTPS đầu tiên sau nâng cấp, dừng X và sao lưu 
 
 Xem [hướng dẫn HTTPS cho Windows](docs/operations.md) để dùng [Caddyfile mẫu](Caddyfile.example) và [cấu hình X](.env.https.example). A và X chạy HTTP trên máy dev. B truy cập hai hostname HTTPS và mở D với hồ sơ đã xác thực. Kiểm tra kết nối trước khi chuyển URL trên Portal.
 
+Chạy `npm run https:check:offline` để kiểm tra cấu hình mẫu và các lỗi thường gặp với dữ liệu giả. Lệnh này chạy độc lập với DNS, Caddy, chứng chỉ và tài khoản thật. Sau khi cấu hình hạ tầng, chạy kiểm tra trực tuyến theo [hướng dẫn vận hành](docs/operations.md).
+
 ## Bắt đầu với HTTP thử nghiệm
 
 Dùng Node.js 24 và npm. Chạy từ thư mục gốc của X. Lệnh sao chép dưới đây dành cho PowerShell khi chưa có tệp môi trường.

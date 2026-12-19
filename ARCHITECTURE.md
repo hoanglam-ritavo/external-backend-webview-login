@@ -4,6 +4,8 @@
 
 Trong [môi trường HTTPS development](docs/operations.md), Caddy giữ nguyên Host và đường dẫn, chuyển tiếp qua loopback đến A hoặc X. APP_BASE_URL của X là origin HTTPS bên ngoài. C dùng RITA_API_URL trên loopback đến đúng A. Frontend được phục vụ từ bản build cùng origin với C. HTTP LAN trực tiếp vẫn dùng luồng mô phỏng riêng.
 
+Khi chạy development, X chỉ ghi sự kiện `CALLBACK_RECEIVED` sau khi kiểm tra cookie và dùng state một lần. Trạng thái `HTTP_LEGACY` cho biết X chưa nhận tín hiệu từ WebView ở bước start. Nhánh này chỉ hiển thị trang hướng dẫn. Trạng thái `HTTP_SIMULATION` mở ứng dụng mẫu khi có launch ID hợp lệ. Trạng thái `HTTPS` đi tiếp đến trao đổi mã và đồng bộ hồ sơ. Sự kiện nhận callback chưa xác nhận đăng nhập thành công. X không ghi URL callback, mã, state, cookie hoặc hồ sơ vào các sự kiện này.
+
 ```mermaid
 sequenceDiagram
     participant B as Rita ID Mobile

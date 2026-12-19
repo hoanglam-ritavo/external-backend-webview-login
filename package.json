@@ -15,6 +15,7 @@
     "test": "vitest run --pool=threads",
     "test:integration": "vitest run --pool=threads tests/integration",
     "docs:check": "node scripts/docs-check.mjs",
+    "https:check:offline": "vitest run --pool=threads tests/integration/check-https.test.ts",
     "https:check": "tsx scripts/check-https.ts",
     "format": "prettier --write backend frontend shared tests"
   },

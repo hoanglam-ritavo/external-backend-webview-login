@@ -109,9 +109,21 @@ export function createApp(
       return landing(res, "invalid");
     const attempt = attempts.consume(key, state);
     if (!attempt) return landing(res, "invalid");
+    if (config.dev) {
+      // Signals describe compatibility only. Never log the URL, headers, code or employee.
+      const mode = services ? "HTTPS" : attempt.simulation ? "HTTP_SIMULATION" : "HTTP_LEGACY";
+      console.info("[Project X] CALLBACK_RECEIVED", mode);
+    }
     if (!services) {
       res.clearCookie(cookie, flags);
-      if (!attempt.simulation) return landing(res, "http");
+      if (!attempt.simulation) {
+        if (config.dev) {
+          console.warn(
+            "[Project X] No simulation signal at /start. Check the installed Mobile native patch and proxy header forwarding.",
+          );
+        }
+        return landing(res, "http");
+      }
       if (!demoUI || !attempt.launchId || !attempts.finish(key, attempt)) return landing(res, "invalid");
       const issued = sessions.create("demo", attempt.launchId);
       if (!issued) return landing(res, "busy");
