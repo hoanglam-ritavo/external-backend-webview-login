@@ -1,0 +1,53 @@
+# Copy to Caddyfile.local. Replace both names, IPs, network and PEM paths.
+# Use certificates already trusted by Mobile. Run from the project root.
+{
+	admin off
+	persist_config off
+	auto_https off
+	log default {
+		output discard
+	}
+}
+
+(dev_only) {
+	bind 172.16.6.50
+	@outside not remote_ip 172.16.6.0/24
+	handle @outside {
+		respond 403
+	}
+}
+
+# Caddy preserves Host and replaces X-Forwarded-For/Host by default.
+# Never trust forwarded headers from the LAN.
+(forward_local) {
+	reverse_proxy 127.0.0.1:{args[0]} {
+		header_up -Forwarded
+		header_up -X-Real-IP
+		header_up -X-Forwarded-Port
+		header_up X-Forwarded-Proto https
+	}
+}
+
+https://id-dev.ritavo.test {
+	import dev_only
+	tls C:/certs/id-dev-chain.pem C:/certs/id-dev-key.pem
+	@docs path /api-docs /api-docs/*
+	handle @docs {
+		respond 404
+	}
+	handle {
+		import forward_local 4000
+	}
+}
+
+https://example-dev.ritavo.test {
+	import dev_only
+	tls C:/certs/example-dev-chain.pem C:/certs/example-dev-key.pem
+	@webview path /sso/mobile/start /sso/mobile/callback /sso/mobile/app /sso/mobile/api/* /sso/mobile/ui/assets/*
+	handle @webview {
+		import forward_local 3004
+	}
+	handle {
+		respond 404
+	}
+}

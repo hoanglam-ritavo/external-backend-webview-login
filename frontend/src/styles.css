@@ -1,0 +1,115 @@
+@import "tailwindcss" source("./");
+:root {
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  color-scheme: light dark;
+  --text: light-dark(#182f34, #e6f5f4);
+  --muted: light-dark(#52646d, #adbcc6);
+  --line: light-dark(#dae3e4, #30424a);
+  --surface: light-dark(#fff, #19272e);
+  --accent: light-dark(#08625a, #8be2cb);
+}
+body {
+  background: light-dark(#f3f7f7, #0e181d);
+  color: var(--text);
+  padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+}
+.mark,
+.avatar {
+  display: grid;
+  place-items: center;
+  background: #b2f4d7;
+  color: #084640;
+  font-weight: 800;
+}
+.mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  transform: rotate(-7deg);
+}
+.avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  font-size: 21px;
+}
+small,
+dt {
+  color: var(--muted);
+}
+.panel {
+  padding: clamp(16px, 5vw, 24px);
+  background: var(--surface);
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px #12324406;
+}
+.identity {
+  color: #fff;
+  background:
+    repeating-radial-gradient(circle at 114% -20%, #acfdda19 0 1px, transparent 2px 12px) top right/55%
+      55% no-repeat,
+    linear-gradient(134deg, #105650, #0d343b);
+  border: none;
+  box-shadow: 0 10px 24px #0a37371c;
+}
+.identity dt,
+.identity p {
+  color: #cde4e0;
+}
+.identity dl {
+  border-top: 1px solid #ffffff33;
+  padding-top: 12px;
+}
+.active {
+  color: #a6f6d3;
+}
+dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 14px;
+  padding-top: 8px;
+}
+dd {
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 50px;
+  width: 100%;
+  border-radius: 14px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.primary {
+  background: var(--accent);
+  color: var(--surface);
+  border: none;
+}
+.exit {
+  background: transparent;
+  color: light-dark(#b43241, #ff9ead);
+  border: none;
+}
+button:active {
+  transform: scale(0.99);
+}
+button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+!.env.https.example
+Caddyfile.local
+*.pem
+*.key
+*.pfx
+data/
+*.sqlite*
+coverage/
+*.log
+*.tsbuildinfo
