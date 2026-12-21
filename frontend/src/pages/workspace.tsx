@@ -78,12 +78,10 @@ export function Workspace({
   controller,
   profile,
   session,
-  demo,
 }: {
   controller: ReturnType<typeof useSession>;
   profile: DisplayProfile;
   session: SessionStatus;
-  demo: boolean;
 }) {
   const tasks = useTasks(controller.tasks, controller.onTaskResult);
   const [page, setPage] = useState<Page>({ tab: "home" });
@@ -180,7 +178,7 @@ export function Workspace({
               </button>
             </div>
             <button className="identity-link" onClick={() => go("user")}>
-              <EmployeeCard profile={profile} demo={demo} />
+              <EmployeeCard profile={profile} />
             </button>
             {taskError}
             {items ? (
@@ -212,7 +210,7 @@ export function Workspace({
                 <Icon name="plus" />
               </button>
             </div>
-            {demo && <p className="hint">Công việc mẫu chỉ được giữ trong lần mở này.</p>}
+
             <div className="filters">
               {filters.map((label, i) => (
                 <button key={label} aria-pressed={filter === i} onClick={() => setFilter(i)}>
@@ -232,14 +230,9 @@ export function Workspace({
             )}
           </>
         ) : tab === "user" ? (
-          <Profile profile={profile} demo={demo} />
+          <Profile profile={profile} />
         ) : (
-          <Account
-            controller={controller}
-            session={session}
-            demo={demo}
-            confirm={() => setConfirmation("logout")}
-          />
+          <Account controller={controller} session={session} confirm={() => setConfirmation("logout")} />
         )}
       </div>
       {!subpage && (

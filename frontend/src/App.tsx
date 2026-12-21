@@ -1,4 +1,3 @@
-import { isSimulation } from "./api/session.js";
 import { useSession } from "./hooks/use-session.js";
 import { Icon } from "./components/icon.js";
 import { Workspace } from "./pages/workspace.js";
@@ -17,7 +16,6 @@ const messages = {
 export function App() {
   const controller = useSession();
   const { phase, profile, session, notice } = controller.state;
-  const demo = isSimulation();
   return (
     <main>
       <header className="brand">
@@ -27,16 +25,12 @@ export function App() {
           </span>
           Project X
         </div>
-        {demo ? (
-          <small className="sample">Dữ liệu mẫu</small>
-        ) : (
-          <small>
-            <Icon name="shield" /> Rita Võ ID
-          </small>
-        )}
+        <small>
+          <Icon name="shield" /> Rita Võ ID
+        </small>
       </header>
       {phase === "ready" && profile && session ? (
-        <Workspace controller={controller} profile={profile} session={session} demo={demo} />
+        <Workspace controller={controller} profile={profile} session={session} />
       ) : (
         <section className="panel message" role="status">
           <h1>{messages[phase]}</h1>

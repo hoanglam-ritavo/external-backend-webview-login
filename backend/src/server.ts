@@ -1,3 +1,4 @@
+import { localHttpsConfig } from "./config/local-https.js";
 import { extname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -7,10 +8,6 @@ import { listenFailure, readConfig, startup, type Config } from "./config/index.
 import { Tasks } from "./repositories/tasks.js";
 import { Employees } from "./repositories/employees.js";
 import { createExchange } from "./services/oauth.js";
-
-function simulationPage(source: string) {
-  return source.replace("<html ", '<html data-webview-mode="http_simulation" ');
-}
 
 async function frontend(config: Config) {
   const watch = process.argv.includes("--dev");
@@ -44,7 +41,7 @@ async function frontend(config: Config) {
     }
     const source = files.get("/sso/mobile/ui/index.html");
     if (typeof source !== "string") throw Error("Missing WebView entry");
-    const html = simulationPage(source);
+    const html = source;
     const assets: RequestHandler = (req, res) => {
       const file = files.get(req.path);
       if (!req.path.startsWith("/sso/mobile/ui/assets/") || !file) return void res.sendStatus(404);
@@ -78,7 +75,7 @@ async function frontend(config: Config) {
     return { assets: vite.middlewares as RequestHandler, appPage, close: () => vite.close() };
   }
   const source = await readFile(htmlPath, "utf8");
-  const html = config.secure ? source : simulationPage(source);
+  const html = source;
   const assets = express
     .Router()
     .use(
@@ -92,25 +89,17 @@ async function frontend(config: Config) {
 }
 
 async function main() {
-  if (existsSync(".env")) process.loadEnvFile(".env");
-  const config = readConfig(process.env);
+  const prepared = process.argv.includes("--local-https");
+  if (!prepared && existsSync(".env")) process.loadEnvFile(".env");
+  const config = prepared ? localHttpsConfig() : readConfig(process.env);
   const ui = await frontend(config);
-  const db = config.secure
-    ? (await import("./database/sqlite.js")).openSnapshotDatabase(config.dbPath)
-    : undefined;
-  const app = createApp(
-    config,
-    db
-      ? {
-          ...ui,
-          employees: new Employees(db, Date.now),
-          tasks: new Tasks(db, Date.now),
-          exchange: createExchange(config, Date.now),
-        }
-      : undefined,
-    Date.now,
-    config.secure ? undefined : ui,
-  );
+  const db = (await import("./database/sqlite.js")).openSnapshotDatabase(config.dbPath);
+  const app = createApp(config, {
+    ...ui,
+    employees: new Employees(db, Date.now),
+    tasks: new Tasks(db, Date.now),
+    exchange: createExchange(config, Date.now),
+  });
   const server = app.listen(config.port, config.host);
   server.on("error", (error: NodeJS.ErrnoException) => {
     console.error(listenFailure(error.code, config.port));
@@ -129,7 +118,7 @@ async function main() {
   const stop = () =>
     server.close(async () => {
       await ui?.close();
-      db?.close();
+      db.close();
     });
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
@@ -137,7 +126,7 @@ async function main() {
 main().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : "";
   console.error(
-    /^(Check environment fields|Invalid APP_BASE_URL|HTTPS requires|Invalid RITA_API_URL|Access lifetime|Dev server requires|Incompatible snapshot schema)/.test(
+    /^(Missing local HTTPS|Check X development|Check environment fields|Invalid APP_BASE_URL|WebView requires|Invalid RITA_API_URL|Access lifetime|Dev server requires|Incompatible snapshot schema)/.test(
       message,
     )
       ? "[ERROR] " + message

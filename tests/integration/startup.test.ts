@@ -1,7 +1,7 @@
 import request from "supertest";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, rmdir } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,6 +24,7 @@ function launch(cwd: string, port: number) {
       HOST: host,
       PORT: String(port),
       APP_BASE_URL: `http://10.0.1.1:${port}`,
+      RITA_API_URL: "http://127.0.0.1:4000",
       RITA_CLIENT_ID: "fictional-client",
       RITA_CLIENT_SECRET: "fictional-secret",
     },
@@ -67,35 +68,13 @@ it("logs startup only for the listener that owns the port", async () => {
         request("http://" + host + ":" + port)
           .get(path)
           .set("Host", "10.0.1.1:" + port);
-      const start = await get("/sso/mobile/start").set("X-Rita-WebView-Simulation", "1").expect(200);
+      const start = await get("/sso/mobile/start").set("X-Rita-WebView-Api", "1").expect(200);
       const message = JSON.parse(JSON.parse(start.text.match(/postMessage\((.+)\);/)![1]!));
-      const cookie = (res: request.Response) =>
-        res
-          .get("Set-Cookie")!
-          .map((row) => row.split(";")[0])
-          .join("; ");
-      expect(message.webViewMode).toBe("http_simulation");
-      const legacy = await get("/sso/mobile/start").set("X-Rita-WebView-Request", "1").expect(200);
-      const old = JSON.parse(JSON.parse(legacy.text.match(/postMessage\((.+)\);/)![1]!));
-      expect(old.webViewMode).toBeUndefined();
-      await get("/sso/mobile/callback?code=" + "b".repeat(32) + "&state=" + old.state)
-        .set("Cookie", cookie(legacy))
-        .expect(200)
-        .expect(/chưa đăng nhập/);
-      await expect.poll(running.stderr).toContain("No simulation signal");
-      await expect.poll(running.stdout).toContain("CALLBACK_RECEIVED HTTP_LEGACY");
-      const callback = await get(
-        "/sso/mobile/callback?code=" + "a".repeat(32) + "&state=" + message.state,
-      )
-        .set("Cookie", cookie(start))
-        .expect(303);
-      await expect.poll(running.stdout).toContain("CALLBACK_RECEIVED HTTP_SIMULATION");
-      for (const secret of [message.state, old.state, "a".repeat(32), "b".repeat(32), cookie(start)]) {
-        expect(running.stdout() + running.stderr()).not.toContain(secret);
-      }
-      expect(callback.headers.location).toBe("/sso/mobile/app");
-      const app = await get("/sso/mobile/app").set("Cookie", cookie(callback)).expect(200);
-      expect(app.text).toContain('data-webview-mode="http_simulation"');
+      expect(message.type).toBe("RITA_OAUTH_AUTHORIZE");
+      expect(message.webViewMode).toBeUndefined();
+      await get("/sso/mobile/start").expect(426);
+      const app = await get("/sso/mobile/app").expect(200);
+      expect(app.text).not.toContain("data-webview-mode");
       const assets = [...app.text.matchAll(/"(\/sso\/mobile\/ui\/assets\/[A-Za-z0-9_-]+[.](js|css))"/g)];
       expect(assets.map((match) => match[2])).toEqual(expect.arrayContaining(["js", "css"]));
       for (const match of assets)
@@ -110,6 +89,6 @@ it("logs startup only for the listener that owns the port", async () => {
     expect(running.stdout() + running.stderr()).not.toMatch(/fictional-|\[ERROR\]/);
   } finally {
     if (reservation.listening) await new Promise<void>((done) => reservation.close(() => done()));
-    await rmdir(cwd);
+    await rm(cwd, { recursive: true, force: true });
   }
 }, 125000);

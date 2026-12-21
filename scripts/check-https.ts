@@ -1,3 +1,4 @@
+import { apiOrigin, localHttpsConfig, requireLocalProxy } from "../backend/src/config/local-https.js";
 import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
 import { get } from "node:https";
@@ -52,15 +53,7 @@ export async function checkHttps(
 ) {
   if (!isIPv4(ip) || !/^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip))
     throw Error("Expected a private IPv4 proxy address");
-  if (
-    !config.dev ||
-    !config.secure ||
-    !config.trustProxy ||
-    config.host !== "127.0.0.1" ||
-    config.port !== 3004 ||
-    config.provider?.base !== "http://127.0.0.1:4000"
-  )
-    throw Error("Check X development settings against .env.https.example");
+  requireLocalProxy(config);
   if (!/^https:\/\/[a-z0-9.-]+\/?$/i.test(api))
     throw Error("Provide the HTTPS Rita API origin without a path");
   const id = new URL(api);
@@ -106,11 +99,7 @@ export async function checkHttps(
   }
   if (!valid) throw Error("Check the Rita API origin, proxy path and JWKS");
   const page = await read(new URL("/sso/mobile/app", app), "Frontend");
-  if (
-    !page.type.startsWith("text/html") ||
-    !page.body.includes('id="root"') ||
-    page.body.includes("http_simulation")
-  )
+  if (!page.type.startsWith("text/html") || !page.body.includes('id="root"'))
     throw Error("Expected the HTTPS project page");
   for (const extension of ["js", "css"]) {
     const path = [...page.body.matchAll(/(?:src|href)="(\/sso\/mobile\/ui\/assets\/[\w.-]+)"/g)]
@@ -127,10 +116,11 @@ export async function checkHttps(
 
 if (import.meta.main) {
   try {
-    if (existsSync(".env")) process.loadEnvFile(".env");
+    const prepared = process.argv[2] === "--local-https";
+    if (!prepared && existsSync(".env")) process.loadEnvFile(".env");
     const result = await checkHttps(
-      readConfig(process.env),
-      process.argv[2] ?? "",
+      prepared ? localHttpsConfig() : readConfig(process.env),
+      prepared ? apiOrigin : (process.argv[2] ?? ""),
       process.argv[3] ?? "",
     );
     console.log("LAN DNS, TLS, Rita JWKS and X frontend OK on this computer.");

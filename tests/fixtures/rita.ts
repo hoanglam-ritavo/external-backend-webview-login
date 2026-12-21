@@ -31,7 +31,7 @@ const publicKey = await exportJWK(pair.publicKey);
 const key = createLocalJWKSet({ keys: [{ ...publicKey, kid: "test" }] });
 export const scope = "openid profile email";
 export const initial = Date.parse("2026-06-10T12:00:00Z");
-export function rita(now: () => number) {
+export function rita(now: () => number, settings = config) {
   const state = {
     claims: {} as Record<string, unknown>,
     user: { ...user } as Record<string, unknown>,
@@ -71,5 +71,5 @@ export function rita(now: () => number) {
     else if (path !== "/auth/oauth/revoke") throw Error("unexpected path");
     return { data, status: data ? 200 : 204, statusText: "ok", headers: {}, config: req };
   };
-  return { exchange: vi.fn(createExchange(config, now, { adapter, key })), state, calls };
+  return { exchange: vi.fn(createExchange(settings, now, { adapter, key })), state, calls };
 }

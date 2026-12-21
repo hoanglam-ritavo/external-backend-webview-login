@@ -17,12 +17,7 @@ interface Services {
   appPage: RequestHandler;
   assets: RequestHandler;
 }
-export function createApp(
-  config: Config,
-  services?: Services,
-  now: () => number = Date.now,
-  demoUI?: Pick<Services, "assets" | "appPage">,
-) {
+export function createApp(config: Config, services: Services, now: () => number = Date.now) {
   const app = express();
   app.enable("case sensitive routing").enable("strict routing");
   if (config.trustProxy) app.set("trust proxy", "loopback");
@@ -36,17 +31,19 @@ export function createApp(
   app.get("/health", (_req, res) => {
     res.json({ ok: true });
   });
-  if (config.secure !== !!services) throw Error("Invalid service configuration");
-  if (demoUI && (config.secure || !config.dev)) throw Error("Simulation requires development HTTP");
-  const ui = services ?? demoUI;
-  const { readPair, clearPair, setPair } = sessionCookies(!config.secure);
-  const apiPrefix = config.secure ? "/api/" : "/simulation/";
+  const { readPair, clearPair, setPair } = sessionCookies(config.secure);
   const attempts = new WebViewAttempts(now);
   const sessions = new WebViewSessions(config.session, now);
-  const cookie = (config.secure ? "__Host-" : "") + "external_x.attempt";
-  const flags = { path: "/", secure: config.secure, httpOnly: true, sameSite: "lax" as const };
-  const origin = new URL(config.origin);
   const prefix = "/sso/mobile";
+  const cookie = config.secure ? "__Host-external_x.attempt" : "external_x.dev_wv_attempt";
+  const flags = {
+    path: config.secure ? "/" : prefix,
+    secure: config.secure,
+    httpOnly: true,
+    sameSite: config.secure ? ("lax" as const) : ("strict" as const),
+  };
+  const origin = new URL(config.origin);
+
   app.use((req, res, next) => {
     res.set("Cache-Control", "no-store");
     const host = req.get("Host")?.toLowerCase();
@@ -57,10 +54,8 @@ export function createApp(
       req.get("Authorization") !== undefined ||
       !(
         req.method === "GET" ||
-        (req.method === "POST" && req.path.startsWith(prefix + apiPrefix)) ||
-        (config.secure &&
-          ["PATCH", "DELETE"].includes(req.method) &&
-          /^\/sso\/mobile\/api\/tasks\/[^/]+$/.test(req.path))
+        (req.method === "POST" && req.path.startsWith(prefix + "/api/")) ||
+        (["PATCH", "DELETE"].includes(req.method) && /^\/sso\/mobile\/api\/tasks\/[^/]+$/.test(req.path))
       )
     ) {
       res.sendStatus(404);
@@ -74,20 +69,12 @@ export function createApp(
   });
   app.get(prefix + "/start", (req, res) => {
     if (req.originalUrl !== prefix + "/start") return landing(res, "invalid");
-    const simulation = !!demoUI && req.get("X-Rita-WebView-Simulation") === "1";
-    if (services || simulation) {
-      const pair = readPair(req);
-      if (!pair || pair.access || pair.refresh) clearPair(res);
-      if (!pair) return landing(res, "invalid");
-      sessions.replace(pair);
-    }
-    const start = attempts.start(
-      attemptKey(req.headers.cookie),
-      config.clientId,
-      config.callback,
-      config.secure,
-      simulation,
-    );
+    if (!config.secure && req.get("X-Rita-WebView-Api") !== "1") return landing(res, "upgrade");
+    const pair = readPair(req);
+    if (!pair || pair.access || pair.refresh) clearPair(res);
+    if (!pair) return landing(res, "invalid");
+    sessions.replace(pair);
+    const start = attempts.start(attemptKey(req.headers.cookie), config.clientId, config.callback);
     if (!start) return landing(res, "busy");
     res.cookie(cookie, start.key, { ...flags, maxAge: lifetimeMs });
     landing(res, "start", start);
@@ -109,28 +96,7 @@ export function createApp(
       return landing(res, "invalid");
     const attempt = attempts.consume(key, state);
     if (!attempt) return landing(res, "invalid");
-    if (config.dev) {
-      // Signals describe compatibility only. Never log the URL, headers, code or employee.
-      const mode = services ? "HTTPS" : attempt.simulation ? "HTTP_SIMULATION" : "HTTP_LEGACY";
-      console.info("[Project X] CALLBACK_RECEIVED", mode);
-    }
-    if (!services) {
-      res.clearCookie(cookie, flags);
-      if (!attempt.simulation) {
-        if (config.dev) {
-          console.warn(
-            "[Project X] No simulation signal at /start. Check the installed Mobile native patch and proxy header forwarding.",
-          );
-        }
-        return landing(res, "http");
-      }
-      if (!demoUI || !attempt.launchId || !attempts.finish(key, attempt)) return landing(res, "invalid");
-      const issued = sessions.create("demo", attempt.launchId);
-      if (!issued) return landing(res, "busy");
-      setPair(res, issued, now());
-      return res.redirect(303, prefix + "/app");
-    }
-    // Only the current attempt may change cookies after awaiting the provider.
+    if (config.dev) console.info("[Project X] CALLBACK_RECEIVED", config.secure ? "HTTPS" : "HTTP");
     const finish = () => {
       if (!attempts.finish(key, attempt) || res.destroyed) return false;
       res.clearCookie(cookie, flags);
@@ -146,7 +112,7 @@ export function createApp(
       }
       return landing(res, error instanceof RevocationUnconfirmed ? "warning" : "rejected");
     }
-    if (!finish() || !attempt.launchId) {
+    if (!finish()) {
       if (!res.destroyed) landing(res, "invalid");
       return;
     }
@@ -161,22 +127,13 @@ export function createApp(
     setPair(res, issued, now());
     res.redirect(303, prefix + "/app");
   });
-  if (ui) {
-    app.use((req, res, next) =>
-      req.path.startsWith(prefix + "/ui/") ? ui.assets(req, res, next) : next(),
-    );
-    app.use(
-      prefix,
-      sessionRoutes(
-        sessions,
-        services?.employees ?? null,
-        config.origin,
-        now,
-        ui.appPage,
-        services?.tasks,
-      ),
-    );
-  }
+  app.use((req, res, next) =>
+    req.path.startsWith(prefix + "/ui/") ? services.assets(req, res, next) : next(),
+  );
+  app.use(
+    prefix,
+    sessionRoutes(sessions, services.employees, config.origin, now, services.appPage, services.tasks),
+  );
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found" });
   });

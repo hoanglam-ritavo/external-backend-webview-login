@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { it, expect, vi, afterEach } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import request, { type Response } from "supertest";
@@ -35,16 +37,16 @@ const databases: DatabaseSync[] = [];
 afterEach(() => {
   for (const db of databases.splice(0)) db.close();
 });
-function fixture() {
+function fixture(settings = config) {
   const db = new DatabaseSync(":memory:");
   databases.push(db);
   initializeSchema(db);
   let time = initial;
   const now = () => time;
-  const provider = rita(now);
+  const provider = rita(now, settings);
   const employees = new Employees(db, now);
   const app = createApp(
-    config,
+    settings,
     {
       exchange: provider.exchange,
       employees,
@@ -61,12 +63,13 @@ function fixture() {
   function call(path: string, cookie = "", launch = "", post = false) {
     const agent = request(app);
     return (post ? agent.post(prefix + path) : agent.get(prefix + path))
-      .set("Host", "x.test")
-      .set("X-Forwarded-Proto", "https")
+      .set("Host", new URL(settings.origin).host)
+      .set("X-Forwarded-Proto", settings.secure ? "https" : "http")
       .set("Cookie", cookie)
       .set("X-WebView-Launch", launch);
   }
-  const start = async (cookie = "") => extract(await call("/start", cookie).expect(200));
+  const start = async (cookie = "") =>
+    extract(await call("/start", cookie).set("X-Rita-WebView-Api", "1").expect(200));
   const callback = (attempt: Awaited<ReturnType<typeof start>>) =>
     call("/callback?code=" + code + "&state=" + attempt.message.state, attempt.cookie);
   async function login(cookie = "") {
@@ -80,7 +83,7 @@ function fixture() {
       const req = call("/api/" + path, token, first.launch, csrf !== undefined);
       return csrf === undefined
         ? req
-        : req.set("Origin", config.origin).set("X-CSRF-Token", csrf).send({});
+        : req.set("Origin", settings.origin).set("X-CSRF-Token", csrf).send({});
     };
     const session = await api("session").expect(200);
     return { first, pair, api, result, csrf: session.body.csrf as string };
@@ -147,6 +150,36 @@ it("completes B → C → A → C → D, refresh and logout with no provider cre
   await api("me", rotated).expect(200);
   await api("logout", rotated, csrf).expect(200);
   await api("session", rotated).expect(401);
+});
+it("uses the employee profile and personal workspace behind the development proxy", async () => {
+  const local = readConfig({
+    ...parseEnv(readFileSync(".env.https.example", "utf8")),
+    RITA_CLIENT_ID: "client",
+    RITA_CLIENT_SECRET: "fictional",
+  });
+  const f = fixture(local);
+  const { first, api, result } = await f.login();
+  expect(first.message.redirect_uri).toBe("https://example-dev.ritavo.test/sso/mobile/callback");
+  expect(first.message.webViewMode).toBeUndefined();
+  expect(result.headers.location).toBe("/sso/mobile/app");
+  expect(f.provider.calls.map((x) => x.path)).toEqual([
+    "/auth/oauth/token",
+    "/auth/oauth/userinfo",
+    "/auth/oauth/revoke",
+  ]);
+  const profile = await api("me").expect(200);
+  expect(profile.body).toMatchObject({
+    name: user.name,
+    employee_id: user.employee_id,
+    maskedEmail: "a***@example.test",
+  });
+  expect(profile.text).not.toMatch(/DEMO-001|example\.invalid/);
+  await api("tasks").expect(200, []);
+  await f.call("/simulation/me").expect(404);
+  await request(f.app)
+    .get(prefix + "/start")
+    .set("Host", new URL(local.origin).host)
+    .expect(404);
 });
 it("protects personal task writes and isolates data across accounts and sessions", async () => {
   const f = fixture();
@@ -292,94 +325,75 @@ it.each(["sync", "revoke"])("hides profile and issues no session on %s failure",
   expect(cookies(res)).not.toContain("wv_access");
 });
 it("never injects HTML from client id into the bridge", async () => {
-  const app = createApp(readConfig({ RITA_CLIENT_ID: "demo</script><script>evil()" }));
+  const { app } = fixture({ ...config, clientId: "demo</script><script>evil()" });
   const res = await request(app)
     .get(prefix + "/start")
-    .set("Host", "localhost:3004")
+    .set("Host", "x.test")
+    .set("X-Forwarded-Proto", "https")
     .expect(200);
   expect(res.text).not.toContain("</script><script>");
   expect(extract(res).message.client_id).toBe("demo</script><script>evil()");
   expect(res.headers["cache-control"]).toContain("no-store");
   expect(res.headers["content-security-policy"]).toContain("nonce-");
 });
-it("supports LAN simulation only and checks host", async () => {
-  const host = "172.16.6.50:3004";
-  const app = createApp(readConfig({ APP_BASE_URL: "http://" + host, RITA_CLIENT_ID: "client" }));
-  const get = (p: string) =>
-    request(app)
-      .get(prefix + p)
-      .set("Host", host);
-  await get("/start").set("Host", "wrong.test").expect(404);
-  const a = extract(await get("/start").expect(200));
-  const response = await get("/callback?code=" + code + "&state=" + a.message.state)
-    .set("Cookie", a.cookie)
-    .expect(200);
-  expect(response.text).toContain("Đã kết nối với Project X");
-  expect(response.text).toContain("chưa đăng nhập");
-  expect(response.text).not.toMatch(/\(001\)|<script|src=|Đăng nhập thành công/);
-  expect(cookies(response)).not.toContain("wv_access");
-  await get("/app").expect(404);
+const dev = readConfig({
+  NODE_ENV: "development",
+  APP_BASE_URL: "http://172.16.6.76:3004",
+  RITA_CLIENT_ID: "client",
+  RITA_CLIENT_SECRET: "fictional",
+  RITA_API_URL: "http://127.0.0.1:4000",
 });
-
-it("keeps the HTTP demo isolated, bound to one launch and compatible with receipt-only clients", async () => {
-  const host = "172.16.6.50:3004";
-  const config = readConfig({ APP_BASE_URL: "http://" + host, RITA_CLIENT_ID: "test" });
-  let now = Date.now();
-  const app = createApp(config, undefined, () => now, {
-    assets: (_req, _res, next) => next(),
-    appPage: (_req, res) => {
-      res.send("demo");
-    },
-  });
-  const get = (p: string) =>
-    request(app)
-      .get(prefix + p)
-      .set("Host", host);
-  const start = () => get("/start").set("X-Rita-WebView-Simulation", "1");
-  const callback = (state: string) => get("/callback?code=" + code + "&state=" + state);
-  const old = extract(await get("/start").expect(200));
-  expect(old.message.webViewMode).toBeUndefined();
-  await callback(old.message.state).set("Cookie", old.cookie).expect(200);
-  const a = extract(await start().expect(200));
-  expect(a.message.webViewMode).toBe("http_simulation");
-  await callback(a.message.state).expect(400);
-  await callback("z".repeat(43)).set("Cookie", a.cookie).expect(400);
-  const response = await callback(a.message.state).set("Cookie", a.cookie).expect(303);
-  expect(response.headers.location).toBe(prefix + "/app");
-  await callback(a.message.state).set("Cookie", a.cookie).expect(400);
-  let pair = cookies(response);
-  expect(pair).toContain("external_x.demo_refresh");
-  expect(pair).not.toContain("__Host-");
-  const read = (name: string) =>
-    get("/simulation/" + name)
-      .set("Cookie", pair)
-      .set("X-WebView-Launch", a.launch);
-  await get("/app").set("Cookie", pair).expect(200);
-  await get("/api/me").set("Cookie", pair).expect(404);
-  await get("/simulation/me").set("Cookie", pair).expect(401);
-  const { body } = await read("session").expect(200);
-  expect((await read("me").expect(200)).body.employee_id).toBe("DEMO-001");
-  await read("private/example").expect(200);
-  const post = (p: string, csrf: string) =>
-    request(app)
-      .post(prefix + "/simulation/" + p)
-      .set("Host", host)
-      .set("Origin", config.origin)
-      .set("Cookie", pair)
-      .set("X-WebView-Launch", a.launch)
-      .set("X-CSRF-Token", csrf)
-      .send({});
-  await post("refresh", "denied").expect(403);
-  now += config.session.accessMs + 1;
-  await read("me").expect(401);
-  const refreshed = await post("refresh", body.csrf).expect(200);
-  pair = cookies(refreshed);
-  await read("me").expect(200);
-  await read("tasks").expect(404);
-  await post("logout", refreshed.body.csrf).expect(200);
-  await read("session").expect(401);
-  const next = extract(await start().expect(200));
-  pair = cookies(await callback(next.message.state).set("Cookie", next.cookie).expect(303));
-  await start().set("Cookie", pair).expect(200);
-  await read("session").set("X-WebView-Launch", next.launch).expect(401);
+it("rejects old HTTP clients before consenting and removes retired API routes", async () => {
+  const f = fixture(dev);
+  await f.call("/start").set("Host", "wrong.test").expect(404);
+  const old = await f.call("/start").set("X-Rita-WebView-Simulation", "1").expect(426);
+  expect(old.headers["set-cookie"]).toBeUndefined();
+  expect(old.text).not.toContain("postMessage");
+  await f.call("/simulation/me").expect(404);
+  expect(f.provider.exchange).not.toHaveBeenCalled();
+});
+it("runs real consent handoff, profile, task CRUD, rotation and account replacement over development HTTP", async () => {
+  const f = fixture(dev);
+  const a = await f.login();
+  expect(a.first.message.redirect_uri).toBe(dev.callback);
+  expect(a.first.message.webViewMode).toBeUndefined();
+  expect(a.pair).toContain("external_x.dev_wv_access=");
+  for (const value of a.result.get("Set-Cookie")!) {
+    expect(value).toContain("Path=/sso/mobile");
+    expect(value).toMatch(/HttpOnly; SameSite=Strict/);
+    expect(value).not.toContain("Secure");
+  }
+  expect(f.provider.calls.map((x) => x.path)).toEqual([
+    "/auth/oauth/token",
+    "/auth/oauth/userinfo",
+    "/auth/oauth/revoke",
+  ]);
+  await f.callback(a.first).expect(400);
+  expect((await a.api("me")).body).toMatchObject({ name: user.name, employee_id: user.employee_id });
+  await a.api("tasks").expect(200, []);
+  const write = (method: "post" | "patch" | "delete", id = "") =>
+    request(f.app)[method](prefix + "/api/tasks" + id)
+      .set("Host", new URL(dev.origin).host)
+      .set("Cookie", a.pair)
+      .set("Origin", dev.origin)
+      .set("X-WebView-Launch", a.first.launch)
+      .set("X-CSRF-Token", a.csrf);
+  const item = await write("post").send({ title: "First" }).expect(201);
+  const path = "/" + item.body.id;
+  await write("patch", path).send({ completed: true }).expect(200);
+  expect((await a.api("tasks")).body[0].completed).toBe(true);
+  await write("delete", path).send({}).expect(200, { deleted: true });
+  await write("post").send({ title: "Saved" }).expect(201);
+  const rotated = cookies(await a.api("refresh", a.pair, a.csrf).expect(200));
+  await a.api("me", rotated).expect(200);
+  f.provider.state.user = other;
+  f.provider.state.claims.sub = other._id;
+  const b = await f.login(rotated);
+  await a.api("me", rotated).expect(401);
+  await b.api("tasks").expect(200, []);
+  await b.api("logout", b.pair, b.csrf).expect(200);
+  f.provider.state.user = user;
+  f.provider.state.claims.sub = user._id;
+  const again = await f.login();
+  expect((await again.api("tasks")).body[0].title).toBe("Saved");
 });

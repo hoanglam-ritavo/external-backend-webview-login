@@ -4,8 +4,7 @@ export const lifetimeMs = 10 * 60_000;
 const capacity = 128;
 
 export interface WebViewAttempt {
-  launchId?: string;
-  simulation?: boolean;
+  launchId: string;
   state: string;
   verifier: string;
   clientId: string;
@@ -20,13 +19,7 @@ export class WebViewAttempts {
 
   constructor(private readonly now: () => number) {}
 
-  start(
-    previousKey: string | undefined,
-    clientId: string,
-    redirectUri: string,
-    local = false,
-    simulation = false,
-  ) {
+  start(previousKey: string | undefined, clientId: string, redirectUri: string) {
     const createdAt = this.now();
     for (const [id, attempt] of this.pending) {
       if (attempt.expiresAt <= createdAt) this.pending.delete(id);
@@ -34,13 +27,12 @@ export class WebViewAttempts {
     if (previousKey) this.pending.delete(keyHash(previousKey));
     if (this.pending.size >= capacity) return;
 
-    const launchId = local || simulation ? random() : undefined;
+    const launchId = random();
     const key = random();
     const state = random();
     const verifier = random();
     this.pending.set(keyHash(key), {
       launchId,
-      simulation,
       state,
       verifier,
       clientId,
@@ -53,7 +45,6 @@ export class WebViewAttempts {
       launchId,
       message: {
         type: "RITA_OAUTH_AUTHORIZE",
-        ...(simulation ? { webViewMode: "http_simulation" } : {}),
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: "code",
@@ -76,13 +67,11 @@ export class WebViewAttempts {
     }
     if (this.claimed.has(attempt) || !same(attempt.state, state)) return;
     // A subsequent start with this cookie can supersede an in-flight exchange.
-    if (attempt.launchId) this.claimed.add(attempt);
-    else this.pending.delete(id);
+    this.claimed.add(attempt);
     return attempt;
   }
 
   finish(key: string, attempt: WebViewAttempt) {
-    if (!attempt.launchId) return true;
     const id = keyHash(key);
     if (this.pending.get(id) !== attempt) return false;
     this.pending.delete(id);

@@ -17,7 +17,6 @@ export function createExchange(
   now: () => number,
   options: { adapter?: AxiosAdapter; key?: JWTVerifyGetKey } = {},
 ): Exchange {
-  if (!config.provider) throw new Error("HTTPS provider required");
   const { base, secret } = config.provider;
   const http = axios.create({
     baseURL: base,

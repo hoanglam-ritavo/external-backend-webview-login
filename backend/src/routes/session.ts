@@ -26,15 +26,14 @@ function status(session: LocalSession): SessionStatus {
 
 export function sessionRoutes(
   sessions: WebViewSessions,
-  snapshots: Pick<Employees, "findById"> | null,
+  snapshots: Pick<Employees, "findById">,
   origin: string,
   now: () => number,
   appPage: RequestHandler,
-  tasks?: Tasks,
+  tasks: Tasks,
 ) {
-  const simulation = snapshots === null;
-  const cookies = sessionCookies(simulation);
-  const api = simulation ? "/simulation" : "/api";
+  const cookies = sessionCookies(new URL(origin).protocol === "https:");
+  const api = "/api";
   const router = Router({ caseSensitive: true, strict: true });
   router.use((req, res, next) => {
     res.set("Referrer-Policy", "no-referrer");
@@ -43,26 +42,21 @@ export function sessionRoutes(
       return void res.status(403).json({ error: "invalid_origin" });
     next();
   });
-  router.get("/app", (req, res, next) => {
-    if (simulation && !cookies.readPair(req)?.refresh) return void res.sendStatus(404);
-    return appPage(req, res, next);
-  });
-  if (snapshots && tasks) {
-    router.use(
-      "/api/tasks",
-      taskRoutes(tasks, (req, res) => {
-        const session = authorize(req, res, sessions, cookies, req.method === "GET" ? "read" : "write");
-        if (!session) return;
-        if (!snapshots.findById(session.snapshotId)?.active) {
-          sessions.revoke(session);
-          cookies.clearPair(res);
-          res.status(401).json({ error: "session_invalid" });
-          return;
-        }
-        return session.snapshotId;
-      }),
-    );
-  }
+  router.get("/app", appPage);
+  router.use(
+    "/api/tasks",
+    taskRoutes(tasks, (req, res) => {
+      const session = authorize(req, res, sessions, cookies, req.method === "GET" ? "read" : "write");
+      if (!session) return;
+      if (!snapshots.findById(session.snapshotId)?.active) {
+        sessions.revoke(session);
+        cookies.clearPair(res);
+        res.status(401).json({ error: "session_invalid" });
+        return;
+      }
+      return session.snapshotId;
+    }),
+  );
   router.use(api, express.json({ limit: "1kb" }), (req, res, next) => {
     if (
       req.method === "POST" &&
@@ -98,16 +92,7 @@ export function sessionRoutes(
       if (!session) return;
       let employee: SnapshotProfile | undefined;
       try {
-        employee = snapshots
-          ? snapshots.findById(session.snapshotId)
-          : {
-              name: "Nhân viên mẫu",
-              email: "demo@example.invalid",
-              employee_id: "DEMO-001",
-              department: "Phát triển sản phẩm",
-              active: true,
-              lastSyncedAt: new Date(session.createdAt).toISOString(),
-            };
+        employee = snapshots.findById(session.snapshotId);
       } catch {
         return void res.status(503).json({ error: "temporarily_unavailable" });
       }

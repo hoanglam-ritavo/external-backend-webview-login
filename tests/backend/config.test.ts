@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { listenFailure, readConfig, startup } from "../../backend/src/config/index.js";
 const env = {
+  NODE_ENV: "development",
   RITA_CLIENT_ID: "client",
   RITA_CLIENT_SECRET: "private",
   RITA_API_URL: "https://id.test/api/",
@@ -24,7 +25,14 @@ it.each(["localhost:3004", "127.0.0.1", "[::1]:3004", "192.168.10.1:9090", "172.
   "admits HTTP only in development %s",
   (host) => {
     const APP_BASE_URL = "http://" + host;
-    expect(readConfig({ ...env, APP_BASE_URL }).provider).toBeUndefined();
+    expect(readConfig({ ...env, APP_BASE_URL }).provider.base).toBe("https://id.test/api");
+    for (const invalid of [
+      { NODE_ENV: undefined },
+      { NODE_ENV: "preview" },
+      { RITA_CLIENT_SECRET: "" },
+      { RITA_API_URL: "http://192.168.1.2:4000" },
+    ])
+      expect(() => readConfig({ ...env, APP_BASE_URL, ...invalid })).toThrow();
     expect(() => readConfig({ ...env, NODE_ENV: "production", APP_BASE_URL })).toThrow();
   },
 );
@@ -45,7 +53,7 @@ const lanConfig = readConfig({ ...env, HOST: "0.0.0.0", APP_BASE_URL: "http://10
 it("separates the actual listener from the configured WebView URLs", () => {
   const { info, warnings } = startup(lanConfig, { address: "127.0.0.1", port: 3003 });
   expect(info).toContain("Environment    : development");
-  expect(info).toContain("Mode           : HTTP simulation");
+  expect(info).toContain("Mode           : HTTP Development");
   expect(info).toContain("Listening      : 127.0.0.1:3003");
   expect(info).toContain("Health Check   : http://127.0.0.1:3003/health");
   expect(info).toContain("App Base URL   : http://10.0.1.1:3004");

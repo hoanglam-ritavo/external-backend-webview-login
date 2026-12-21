@@ -1,5 +1,9 @@
 import { expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve as resolvePath } from "node:path";
+import { prepareHttps } from "../../scripts/prepare-https.js";
+import { apiOrigin, localHttpsConfig } from "../../backend/src/config/local-https.js";
 import { parseEnv } from "node:util";
 import { checkHttps } from "../../scripts/check-https.js";
 import { readConfig } from "../../backend/src/config/index.js";
@@ -40,7 +44,6 @@ it("checks the example environment and Caddy routes with fictional credentials a
   const sample = parseEnv(readFileSync(".env.https.example", "utf8"));
   const dev = readConfig({ ...sample, RITA_CLIENT_ID: "fixture", RITA_CLIENT_SECRET: "fictional" });
   const caddy = readFileSync("Caddyfile.example", "utf8");
-  const apiOrigin = "https://id-dev.ritavo.test";
   const result = await checkHttps(dev, apiOrigin, ip, resolve, reply);
   for (const origin of [apiOrigin, dev.origin]) expect(caddy).toContain(origin + " {");
   for (const path of [result.start, result.callback]) expect(caddy).toContain(new URL(path).pathname);
@@ -111,4 +114,91 @@ it("does not expose raw TLS failures or follow supplied asset URLs", async () =>
   );
   await expect(checkHttps(config, api, ip, resolve, external)).rejects.toThrow(/Missing built/);
   expect(external).toHaveBeenCalledTimes(2);
+});
+
+function isolatedDirectory(onTestFinished: (cleanup: () => void) => void) {
+  const dir = mkdtempSync(join(tmpdir(), "x-https-test-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  return join(dir, ".https-dev");
+}
+
+it.for([true, false])(
+  "prepares a separate proxy and WebView profile (internal CA %s)",
+  async (internal, { onTestFinished }) => {
+    const dir = isolatedDirectory(onTestFinished);
+    const args = [ip, "192.168.1.0/24", ...(internal ? ["--internal-ca"] : [])];
+    prepareHttps(args, dir);
+    const file = (name: string) => readFileSync(join(dir, name), "utf8");
+    const caddy = file("Caddyfile");
+    expect(caddy).toContain("bind " + ip);
+    expect(caddy).toContain("not remote_ip 192.168.1.0/24");
+    expect(caddy).toContain("output discard");
+    expect(caddy).not.toContain("/simulation/");
+    expect(caddy.match(/tls internal/g)?.length ?? 0).toBe(internal ? 2 : 0);
+    if (internal) {
+      expect(caddy).toContain("skip_install_trust");
+      expect(caddy).toContain("auto_https disable_redirects");
+      expect(caddy).toContain("storage file_system");
+      expect(caddy).not.toContain("C:/certs");
+    } else {
+      expect(caddy).toContain("auto_https off");
+      expect(caddy).toContain("tls C:/certs/");
+    }
+    const mobile = parseEnv(file("mobile.env.example"));
+    expect(mobile).toEqual({
+      EXPO_PUBLIC_RITA_BUILD_PROFILE: "development",
+      EXPO_PUBLIC_API_BASE_URL: apiOrigin + "/",
+    });
+    expect(parseEnv(file("backend.env.example")).TRUSTED_PROXY_CIDRS).toBe("127.0.0.1/32");
+    expect(() => localHttpsConfig(dir)).toThrow(/RITA_CLIENT_ID/);
+    const env = file("x.env")
+      .replace("replace-with-registered-client-id", "fixture")
+      .replace("RITA_CLIENT_SECRET=", "RITA_CLIENT_SECRET=fictional");
+    writeFileSync(join(dir, "x.env"), env);
+    expect(() => prepareHttps(args, dir)).toThrow(/EEXIST/);
+    expect(file("x.env")).toBe(env);
+    const local = localHttpsConfig(dir);
+    expect(local.dbPath).toBe(resolvePath(".https-dev/snapshots.sqlite"));
+    for (const origin of [apiOrigin, local.origin]) {
+      expect(caddy).toContain(origin + " {");
+      expect(file("dns.txt")).toContain(ip + " " + new URL(origin).hostname + "\n");
+    }
+    const urls = await checkHttps(local, apiOrigin, ip, resolve, reply);
+    expect(urls.callback).toBe("https://example-dev.ritavo.test/sso/mobile/callback");
+    expect(urls.start).toBe("https://example-dev.ritavo.test/sso/mobile/start");
+    for (const bad of [
+      env.replace(local.origin, "http://localhost:3004"),
+      env.replace(local.origin, "https://different.test"),
+      env.replace("HOST=127.0.0.1", "HOST=0.0.0.0"),
+      env.replace("TRUST_LOOPBACK_PROXY=true", "TRUST_LOOPBACK_PROXY=false"),
+      env.replace("NODE_ENV=development", "NODE_ENV=production"),
+      env.replace("NODE_ENV=development", ""),
+      env.replace("./.https-dev/snapshots.sqlite", "./data/shared.sqlite"),
+      env.replace("http://127.0.0.1:4000", "http://192.168.1.22:4000"),
+      env.replace("SECRET=fictional", "SECRET="),
+    ]) {
+      writeFileSync(join(dir, "x.env"), bad);
+      expect(() => localHttpsConfig(dir)).toThrow();
+    }
+  },
+);
+
+it("rejects public addresses, invalid CIDRs and unsafe arguments before creating files", ({
+  onTestFinished,
+}) => {
+  const dir = isolatedDirectory(onTestFinished);
+  for (const args of [
+    [],
+    ["8.8.8.8", "8.8.8.0/24"],
+    ["127.0.0.1", "127.0.0.0/8"],
+    [ip, "192.168.0.0/24"],
+    [ip, "192.168.1.1/24"],
+    [ip, "0.0.0.0/0"],
+    ["10.0.1.255", "10.0.1.0/24"],
+    [ip, "192.168.1.0/24\nother"],
+    [ip, "192.168.1.0/24", "--invalid"],
+  ])
+    expect(() => prepareHttps(args, dir)).toThrow();
+  expect(existsSync(dir)).toBe(false);
+  expect(() => localHttpsConfig(dir)).toThrow(/Missing local HTTPS/);
 });

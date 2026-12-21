@@ -134,12 +134,7 @@ dt,
   width: 16px;
   color: var(--accent);
 }
-.sample {
-  background: light-dark(#fff0ce, #4d371c);
-  color: light-dark(#7a4b02, #ffdb9d);
-  padding: 5px 10px;
-  border-radius: 24px;
-}
+
 .heading {
   gap: 10px;
   margin-bottom: 15px;

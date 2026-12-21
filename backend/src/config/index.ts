@@ -4,7 +4,7 @@ import { z } from "zod";
 
 const seconds = z.coerce.number().int().positive().max(86400);
 const envSchema = z.object({
-  NODE_ENV: z.enum(["development", "production"]).default("development"),
+  NODE_ENV: z.enum(["development", "production"]).default("production"),
   HOST: z
     .string()
     .trim()
@@ -67,19 +67,17 @@ export function readConfig(raw: NodeJS.ProcessEnv) {
   )
     throw Error("Invalid APP_BASE_URL. Use HTTPS on 443 or development loopback / private IPv4 HTTP.");
   const api = v.RITA_API_URL?.replace(/\/+$/, "");
-  if (secure && (!api || !v.RITA_CLIENT_SECRET?.trim()))
-    throw Error("HTTPS requires RITA_API_URL and RITA_CLIENT_SECRET.");
-  if (api) {
-    const url = new URL(api);
-    if (
-      !/^https?:\/\/[^/]+/i.test(api) ||
-      /[\s\\?#]/.test(api) ||
-      api.split("/")[2]?.includes("@") ||
-      (url.protocol !== "https:" &&
-        !(dev && /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::[1-9]\d{0,4})?(\/|$)/i.test(api)))
-    )
-      throw Error("Invalid RITA_API_URL. Use HTTPS or development loopback.");
-  }
+  if (!api || !v.RITA_CLIENT_SECRET?.trim())
+    throw Error("WebView requires RITA_API_URL and RITA_CLIENT_SECRET.");
+  const url = new URL(api);
+  if (
+    !/^https?:\/\/[^/]+/i.test(api) ||
+    /[\s\\?#]/.test(api) ||
+    api.split("/")[2]?.includes("@") ||
+    (url.protocol !== "https:" &&
+      !(dev && /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::[1-9]\d{0,4})?(\/|$)/i.test(api)))
+  )
+    throw Error("Invalid RITA_API_URL. Use HTTPS or development loopback.");
   const session: WebViewSessionSettings = {
     accessMs: v.WEBVIEW_ACCESS_TOKEN_TTL_SECONDS * 1000,
     refreshMs: v.WEBVIEW_REFRESH_TOKEN_TTL_SECONDS * 1000,
@@ -96,7 +94,7 @@ export function readConfig(raw: NodeJS.ProcessEnv) {
     callback: origin.origin + "/sso/mobile/callback",
     trustProxy: v.TRUST_LOOPBACK_PROXY === "true",
     clientId: v.RITA_CLIENT_ID,
-    provider: secure ? { base: api!, secret: v.RITA_CLIENT_SECRET! } : undefined,
+    provider: { base: api, secret: v.RITA_CLIENT_SECRET },
     dbPath: resolve(v.WEBVIEW_SNAPSHOT_DB_PATH),
     session,
   };
@@ -118,7 +116,7 @@ export function startup(config: Config, { address, port }: Pick<AddressInfo, "ad
     divider,
     "",
     `  Environment    : ${config.dev ? "development" : "production"}`,
-    `  Mode           : ${secure ? "HTTPS Phase 3" : "HTTP simulation"}`,
+    `  Mode           : ${secure ? "HTTPS Phase 3" : "HTTP Development"}`,
     `  Listening      : ${displayHost(address)}:${port}`,
     `  App Base URL   : ${origin}`,
     "",
@@ -131,7 +129,9 @@ export function startup(config: Config, { address, port }: Pick<AddressInfo, "ad
 
   const warnings: string[] = [];
   if (secure && !trustProxy)
-    warnings.push("HTTPS requires a local TLS proxy. Verify TRUST_LOOPBACK_PROXY and forwarded protocol.");
+    warnings.push(
+      "HTTPS requires a local TLS proxy. Verify TRUST_LOOPBACK_PROXY and forwarded protocol.",
+    );
   if (!secure && Number(url.port || 80) !== port)
     warnings.push("Listener port differs from APP_BASE_URL. Check PORT and APP_BASE_URL.");
   if (local(url.hostname)) warnings.push("Loopback on a phone refers to the phone itself.");

@@ -10,8 +10,8 @@
 }
 
 (dev_only) {
-	bind 172.16.6.50
-	@outside not remote_ip 172.16.6.0/24
+	bind {{LAN_IP}}
+	@outside not remote_ip {{LAN_CIDR}}
 	handle @outside {
 		respond 403
 	}

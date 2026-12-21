@@ -87,7 +87,10 @@ it("removes a profile when the session expires", async () => {
 it("does not claim success after logout fails", async () => {
   render(<App />);
   await screen.findByText(profile.name);
-  api.mockRejectedValueOnce(Error("offline"));
+  // A task list request can still be pending when the profile becomes visible.
+  vi.stubGlobal("fetch", (url: string, options?: RequestInit) =>
+    url === "/sso/mobile/api/logout" ? Promise.reject(Error("offline")) : api(url, options),
+  );
   fireEvent.click(screen.getByText("Tài khoản"));
   fireEvent.click(screen.getByText("Đăng xuất"));
   fireEvent.click(screen.getByText("Đăng xuất ngay"));
@@ -144,42 +147,11 @@ it("discards a task response arriving after a mobile close", async () => {
   expect(screen.queryByText("outdated")).toBeNull();
   expect(screen.queryByText(profile.name)).toBeNull();
 });
-it("labels HTTP demo data and addresses only simulation routes", async () => {
-  document.documentElement.dataset.webviewMode = "http_simulation";
-  try {
-    render(<App />);
-    await screen.findByText("Dữ liệu mẫu");
-    const href = location.href;
-    await screen.findByText("Chuẩn bị nội dung họp nhóm");
-    fireEvent.click(screen.getByText("Công việc"));
-    fireEvent.click(screen.getByLabelText("Tạo công việc"));
-    fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Test memo" } });
-    fireEvent.click(screen.getByRole("button", { name: "Tạo công việc" }));
-    fireEvent.click(await screen.findByText("Test memo"));
-    fireEvent.click(screen.getByText("Chỉnh sửa"));
-    fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Test edit" } });
-    fireEvent.click(screen.getByText("Lưu thay đổi"));
-    await screen.findByText("Test edit");
-    fireEvent.click(screen.getByText("Đánh dấu hoàn thành"));
-    await screen.findByText("Mở lại công việc");
-    fireEvent.click(screen.getByText("Quay lại"));
-    fireEvent.click(screen.getByText("Chưa xong"));
-    expect(screen.queryByText("Test edit")).toBeNull();
-    fireEvent.click(screen.getByText("Hoàn thành"));
-    fireEvent.click(screen.getByText("Test edit"));
-    fireEvent.click(screen.getByText("Xóa công việc"));
-    fireEvent.click(screen.getByText("Xác nhận xóa"));
-    await waitFor(() => expect(screen.queryByText("Test edit")).toBeNull());
-    fireEvent.click(screen.getByText("Tổng quan"));
-    expect(location.href).toBe(href);
-    await screen.findByText(profile.name);
-    fireEvent.click(screen.getByText("Tài khoản"));
-    fireEvent.click(screen.getByText("Kiểm tra API riêng"));
-    await screen.findByText("API hoạt động");
-    expect(api.mock.calls.map(([url]) => url)).toEqual(
-      ["session", "me", "private/example"].map((path) => "/sso/mobile/simulation/" + path),
-    );
-  } finally {
-    delete document.documentElement.dataset.webviewMode;
-  }
+it("uses the employee API on HTTP and shows no seeded tasks", async () => {
+  render(<App />);
+  await screen.findByText(profile.name);
+  await screen.findByText("0%");
+  expect(screen.queryByText(/Dữ liệu mẫu|Nhân viên mẫu|DEMO-001/)).toBeNull();
+  expect(api.mock.calls.map(([url]) => url)).toContain("/sso/mobile/api/tasks");
+  expect(api.mock.calls.every(([url]) => url.startsWith("/sso/mobile/api/"))).toBe(true);
 });

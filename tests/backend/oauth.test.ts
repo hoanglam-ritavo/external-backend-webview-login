@@ -2,6 +2,7 @@ import { it, expect } from "vitest";
 import { rita, initial, user, config } from "../fixtures/rita.js";
 import { RevocationUnconfirmed } from "../../backend/src/services/oauth.js";
 const attempt = {
+  launchId: "fixture",
   clientId: "client",
   redirectUri: config.callback,
   verifier: "v".repeat(43),

@@ -53,6 +53,7 @@ it("contacts the configured loopback provider including API prefix and real JWKS
     });
     const exchange = createExchange(config, Date.now);
     const employee = await exchange("e".repeat(32), {
+      launchId: "fixture",
       state: "a".repeat(43),
       verifier: "v".repeat(43),
       clientId: "client",

@@ -6,14 +6,8 @@ import type {
 import type { Task, TaskDraft, TaskPatch } from "../../../shared/contracts/task.js";
 export class SessionError extends Error {}
 export const launchKey = "x.launch";
-export function isSimulation() {
-  return (
-    window.location.protocol === "http:" &&
-    document.documentElement.dataset.webviewMode === "http_simulation"
-  );
-}
 export function sessionApi(launch: string) {
-  const base = isSimulation() ? "/sso/mobile/simulation/" : "/sso/mobile/api/";
+  const base = "/sso/mobile/api/";
   let session: SessionStatus | undefined;
   let rotation: Promise<SessionStatus> | undefined;
   let closed = false;

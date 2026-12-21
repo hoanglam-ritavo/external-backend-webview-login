@@ -1,15 +1,15 @@
 import type { Request, Response } from "express";
 import type { CookiePair, Issuance } from "./types.js";
 
-export function sessionCookies(simulation: boolean) {
-  const prefix = simulation ? "external_x.demo_" : "__Host-external_x.wv_";
+export function sessionCookies(secure: boolean) {
+  const prefix = secure ? "__Host-external_x.wv_" : "external_x.dev_wv_";
   const accessName = prefix + "access",
     refreshName = prefix + "refresh";
   const options = {
-    secure: !simulation,
+    secure,
     httpOnly: true,
-    path: simulation ? "/sso/mobile" : "/",
-    sameSite: simulation ? ("strict" as const) : ("lax" as const),
+    path: !secure ? "/sso/mobile" : "/",
+    sameSite: !secure ? ("strict" as const) : ("lax" as const),
   };
 
   function readPair(req: Request): CookiePair | undefined {

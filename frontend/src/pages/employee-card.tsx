@@ -14,11 +14,9 @@ export const format = (time: number | string) =>
 export function EmployeeCard({
   profile: p,
   details = false,
-  demo,
 }: {
   profile: DisplayProfile;
   details?: boolean;
-  demo: boolean;
 }) {
   const initials = p.name
     .trim()
@@ -48,19 +46,19 @@ export function EmployeeCard({
         </div>
       </div>
       <div className="verified">
-        <Icon name={demo ? "user" : "shield"} />
-        {demo ? "Hồ sơ minh họa" : "Xác thực bởi Rita Võ ID"}
+        <Icon name={"shield"} />
+        {"Xác thực bởi Rita Võ ID"}
         {!details && <Icon name="right" />}
       </div>
     </div>
   );
 }
 
-export function Profile({ profile: p, demo }: { profile: DisplayProfile; demo: boolean }) {
+export function Profile({ profile: p }: { profile: DisplayProfile }) {
   return (
     <>
       <h1>Hồ sơ của tôi</h1>
-      <EmployeeCard profile={p} details demo={demo} />
+      <EmployeeCard profile={p} details />
       <section className="panel">
         <h2>Thông tin nhân viên</h2>
         <dl>
@@ -83,10 +81,10 @@ export function Profile({ profile: p, demo }: { profile: DisplayProfile; demo: b
         <dl>
           <div>
             <dt>Hồ sơ</dt>
-            <dd>{demo ? "Dữ liệu mẫu" : "Rita Võ ID"}</dd>
+            <dd>{"Rita Võ ID"}</dd>
           </div>
           <div>
-            <dt>{demo ? "Tạo lúc" : "Đồng bộ lần cuối"}</dt>
+            <dt>{"Đồng bộ lần cuối"}</dt>
             <dd>{format(p.lastSyncedAt)}</dd>
           </div>
         </dl>
@@ -98,12 +96,12 @@ export function Profile({ profile: p, demo }: { profile: DisplayProfile; demo: b
 export function Account({
   session,
   controller,
-  demo,
+
   confirm,
 }: {
   session: SessionStatus;
   controller: ReturnType<typeof useSession>;
-  demo: boolean;
+
   confirm: () => void;
 }) {
   const {
@@ -118,7 +116,7 @@ export function Account({
         <dl>
           <div>
             <dt>Kết nối</dt>
-            <dd className="active">{demo ? "Mô phỏng" : "Đã xác thực"}</dd>
+            <dd className="active">{"Đã xác thực"}</dd>
           </div>
           <div>
             <dt>Quyền truy cập đến</dt>
